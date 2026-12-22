@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="A BMI calculator page where you enter weight and height in metric or imperial units. It shows your Body Mass Index, a colored category, and a gauge. Available in English and Amharic, with light and dark mode.">
+<title>BMI Calculator</title>
+<style>
+  /* ===== THEME COLORS (edit these to restyle) ===== */
+  :root {
+    --bg1: #e0ecff;
+    --bg2: #f6e8ff;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #d9dee7;
+    --accent: #4f6df5;
+    --under: #3b82f6;
+    --normal: #22c55e;
+    --over: #f59e0b;
+    --obese: #ef4444;
+    --shadow: 0 10px 30px rgba(31, 41, 55, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg1: #0f172a; --bg2: #1e1b3a;
+      --card: #1b2236; --text: #e5e7eb; --muted: #9ca3af;
+      --border: #333c52; --accent: #7c93ff;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg1: #0f172a; --bg2: #1e1b3a;
+    --card: #1b2236; --text: #e5e7eb; --muted: #9ca3af;
+    --border: #333c52; --accent: #7c93ff;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  }
+
+  * { box-sizing: border-box; }
+  :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  html, body { height: 100%; }
+  body {
+    margin: 0; min-height: 100%; padding: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Ethiopic", "Nyala", sans-serif;
+    color: var(--text);
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+  }
+  .card {
+    width: 100%; max-width: 420px; padding: 24px;
+    background: var(--card); border-radius: 24px; box-shadow: var(--shadow);
+    animation: rise .6s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 4px 0 18px; }
+
+  .pill {
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: .85rem;
+  }
+  .pill:hover { border-color: var(--accent); }
+  .units { display: flex; gap: 4px; padding: 4px; margin-bottom: 16px;
+           background: var(--bg1); border-radius: 999px; }
+  .units button {
+    flex: 1; border: 0; padding: 8px; border-radius: 999px; cursor: pointer;
+    background: transparent; color: var(--muted); font-weight: 600; transition: .25s;
+  }
+  .units button.active { background: var(--accent); color: #fff; }
+
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 6px; }
+  input {
+    width: 100%; padding: 14px; font-size: 1.05rem; color: var(--text);
+    background: transparent; border: 1.5px solid var(--border); border-radius: 14px;
+    outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+  .error { min-height: 1.3em; margin: 10px 0 0; color: var(--obese); font-size: .9rem; }
+
+  .actions { display: flex; gap: 10px; margin-top: 8px; }
+  .btn {
+    flex: 1; padding: 14px; border: 0; border-radius: 14px; font-size: 1rem;
+    font-weight: 600; cursor: pointer; transition: transform .15s, opacity .2s;
+  }
+  .btn:active { transform: scale(.97); }
+  .primary { background: var(--accent); color: #fff; flex: 2; }
+  .secondary { background: var(--bg1); color: var(--text); }
+
+  /* ===== Result ===== */
+  #result { display: none; text-align: center; margin-top: 22px; }
+  #result.show { display: block; animation: fade .6s ease both; }
+  @keyframes fade { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+  .value { font-size: 3.2rem; font-weight: 800; line-height: 1; transition: color .4s; }
+  .cat { font-size: 1.15rem; font-weight: 700; margin-top: 6px; transition: color .4s; }
+
+  /* Gauge: 4 colored segments sized by BMI range 10-40 */
+  .gauge { position: relative; height: 14px; margin: 26px 0 8px; border-radius: 999px; display: flex; overflow: visible; }
+  .gauge span:nth-child(1) { width: 28.3%; background: var(--under);  border-radius: 999px 0 0 999px; }
+  .gauge span:nth-child(2) { width: 21.7%; background: var(--normal); }
+  .gauge span:nth-child(3) { width: 16.7%; background: var(--over); }
+  .gauge span:nth-child(4) { width: 33.3%; background: var(--obese);  border-radius: 0 999px 999px 0; }
+  .marker {
+    position: absolute; top: -6px; left: 0; width: 6px; height: 26px; margin-left: -3px;
+    background: var(--text); border-radius: 3px; border: 2px solid var(--card);
+    transition: left 1s cubic-bezier(.2, .8, .2, 1);
+  }
+  .scale { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); }
+
+  .note { margin-top: 20px; font-size: .78rem; color: var(--muted); line-height: 1.5; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="card">
+  <header>
+    <h1 id="title"></h1>
+    <button class="pill" id="langBtn" type="button"></button>
+  </header>
+  <p class="sub" id="subtitle"></p>
+
+  <div class="units" role="group">
+    <button type="button" id="uMetric" class="active"></button>
+    <button type="button" id="uImperial"></button>
+  </div>
+
+  <form id="form" novalidate>
+    <label for="weight" id="wLabel"></label>
+    <input id="weight" type="number" inputmode="decimal" step="any" min="0">
+
+    <label for="height" id="hLabel"></label>
+    <input id="height" type="number" inputmode="decimal" step="any" min="0">
+
+    <p class="error" id="error" role="alert"></p>
+
+    <div class="actions">
+      <button class="btn primary" type="submit" id="calcBtn"></button>
+      <button class="btn secondary" type="button" id="resetBtn"></button>
+    </div>
+  </form>
+
+  <section id="result" aria-live="polite">
+    <div class="value" id="bmiVal">0.0</div>
+    <div class="cat" id="bmiCat"></div>
+    <div class="gauge">
+      <span></span><span></span><span></span><span></span>
+      <div class="marker" id="marker"></div>
+    </div>
+    <div class="scale"><span>10</span><span>18.5</span><span>25</span><span>30</span><span>40</span></div>
+  </section>
+
+  <p class="note" id="note"></p>
+</main>
+
+<script>
+/* ===== Translations ===== */
+const T = {
+  en: {
+    title: "BMI Calculator", subtitle: "Check your Body Mass Index",
+    metric: "kg / cm", imperial: "lb / in",
+    weightKg: "Weight (kg)", heightCm: "Height (cm)",
+    weightLb: "Weight (lb)", heightIn: "Height (in)",
+    calc: "Calculate", reset: "Reset", lang: "አማርኛ",
+    cats: ["Underweight", "Normal", "Overweight", "Obese"],
+    note: "BMI is a rough guide and not a medical diagnosis. Talk to a health professional about your health.",
+    errEmpty: "Please enter both weight and height.",
+    errZero: "Values must be greater than zero.",
+    errRange: "Those numbers look unrealistic. Please check them."
+  },
+  am: {
+    title: "የBMI ማስያ", subtitle: "የሰውነት ክብደት ኢንዴክስዎን ይወቁ",
+    metric: "ኪ.ግ / ሴ.ሜ", imperial: "ፓውንድ / ኢንች",
+    weightKg: "ክብደት (ኪ.ግ)", heightCm: "ቁመት (ሴ.ሜ)",
+    weightLb: "ክብደት (ፓውንድ)", heightIn: "ቁመት (ኢንች)",
+    calc: "አስላ", reset: "አጽዳ", lang: "English",
+    cats: ["ዝቅተኛ ክብደት", "መደበኛ", "ከመጠን በላይ ክብደት", "ውፍረት"],
+    note: "BMI ግምታዊ መመሪያ ብቻ ነው እንጂ የሕክምና ምርመራ አይደለም። ስለ ጤናዎ ሐኪም ያማክሩ።",
+    errEmpty: "እባክዎ ክብደትና ቁመት ሁለቱንም ያስገቡ።",
+    errZero: "ዋጋዎች ከዜሮ በላይ መሆን አለባቸው።",
+    errRange: "እነዚህ ቁጥሮች ትክክል አይመስሉም። እባክዎ ያረጋግጡ።"
+  }
+};
+
+const CAT_COLORS = ["--under", "--normal", "--over", "--obese"];
+const $ = id => document.getElementById(id);
+
+let lang = "en";
+let imperial = false;
+let lastBmi = null;
+let lastError = null;
+
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  $("title").textContent = t.title;
+  $("subtitle").textContent = t.subtitle;
+  $("uMetric").textContent = t.metric;
+  $("uImperial").textContent = t.imperial;
+  $("wLabel").textContent = imperial ? t.weightLb : t.weightKg;
+  $("hLabel").textContent = imperial ? t.heightIn : t.heightCm;
+  $("calcBtn").textContent = t.calc;
+  $("resetBtn").textContent = t.reset;
+  $("langBtn").textContent = t.lang;
+  $("note").textContent = t.note;
+  $("error").textContent = lastError ? t[lastError] : "";
+  if (lastBmi !== null) showCategory(lastBmi);
+}
+
+function setUnits(toImperial) {
+  if (toImperial === imperial) return;
+  const w = parseFloat($("weight").value), h = parseFloat($("height").value);
+  if (w > 0) $("weight").value = (toImperial ? w * 2.20462 : w / 2.20462).toFixed(1);
+  if (h > 0) $("height").value = (toImperial ? h / 2.54 : h * 2.54).toFixed(1);
+  imperial = toImperial;
+  $("uMetric").classList.toggle("active", !imperial);
+  $("uImperial").classList.toggle("active", imperial);
+  lastError = null;
+  render();
+}
+
+function categoryIndex(bmi) {
+  if (bmi < 18.5) return 0;
+  if (bmi < 25) return 1;
+  if (bmi < 30) return 2;
+  return 3;
+}
+
+function showCategory(bmi) {
+  const i = categoryIndex(bmi);
+  const color = `var(${CAT_COLORS[i]})`;
+  $("bmiCat").textContent = T[lang].cats[i];
+  $("bmiCat").style.color = color;
+  $("bmiVal").style.color = color;
+}
+
+function animateNumber(target) {
+  const start = performance.now(), dur = 900;
+  (function step(now) {
+    const p = Math.min((now - start) / dur, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    $("bmiVal").textContent = (target * eased).toFixed(1);
+    if (p < 1) requestAnimationFrame(step);
+    else $("bmiVal").textContent = target.toFixed(1);
+  })(start);
+}
+
+function calculate() {
+  let w = parseFloat($("weight").value);
+  let h = parseFloat($("height").value);
+
+  if ($("weight").value === "" || $("height").value === "" || isNaN(w) || isNaN(h)) return fail("errEmpty");
+  if (w <= 0 || h <= 0) return fail("errZero");
+
+  if (imperial) { w *= 0.453592; h *= 2.54; }
+  if (w < 20 || w > 300 || h < 100 || h > 250) return fail("errRange");
+
+  const m = h / 100;
+  const bmi = w / (m * m);
+  lastError = null; lastBmi = bmi;
+  $("error").textContent = "";
+
+  const res = $("result");
+  res.classList.remove("show"); void res.offsetWidth;
+  res.classList.add("show");
+  $("marker").style.left = "0%";
+  showCategory(bmi);
+  animateNumber(bmi);
+  const pct = Math.min(Math.max((bmi - 10) / 30, 0), 1) * 100;
+  requestAnimationFrame(() => requestAnimationFrame(() => { $("marker").style.left = pct + "%"; }));
+}
+
+function fail(key) {
+  lastError = key; lastBmi = null;
+  $("result").classList.remove("show");
+  $("error").textContent = T[lang][key];
+}
+
+function reset() {
+  $("form").reset();
+  lastBmi = null; lastError = null;
+  $("error").textContent = "";
+  $("result").classList.remove("show");
+  $("marker").style.left = "0%";
+  $("weight").focus();
+}
+
+$("form").addEventListener("submit", e => { e.preventDefault(); calculate(); });
+$("resetBtn").addEventListener("click", reset);
+$("uMetric").addEventListener("click", () => setUnits(false));
+$("uImperial").addEventListener("click", () => setUnits(true));
+$("langBtn").addEventListener("click", () => { lang = lang === "en" ? "am" : "en"; render(); });
+
+render();
+</script>
+</body>
+</html>
